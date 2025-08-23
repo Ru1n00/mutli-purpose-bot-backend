@@ -1,8 +1,9 @@
 import os
 from datetime import datetime
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
+from flask_cors import CORS
 
 # --- 1. APPLICATION SETUP & CONFIGURATION ---
 
@@ -11,7 +12,7 @@ basedir = os.path.abspath(os.path.dirname(__file__))
 
 # Create the Flask application instance
 app = Flask(__name__)
-
+application=app
 # Configure the database
 # Suppress a warning from SQLAlchemy
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -25,6 +26,8 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL') or \
 db = SQLAlchemy(app)
 # Initialize the Migrate object for handling database migrations
 migrate = Migrate(app, db)
+# Initialize CORS for cross-origin requests
+CORS(app)
 
 
 # --- 3. DATABASE MODEL DEFINITION ---
@@ -50,6 +53,15 @@ class Event(db.Model):
 
 
 # --- 4. API ENDPOINTS (ROUTES) ---
+@app.route('/')
+def index():
+    """Dashboard home page"""
+    return render_template('index.html')
+
+@app.route('/api')
+def api_info():
+    """API information endpoint"""
+    return "Fire Alert System Backend API is running."
 
 @app.route('/fire_alert', methods=['GET'])
 def fire_alert():
@@ -109,6 +121,16 @@ def fire_extinguished():
         db.session.rollback()
         print(f"ERROR: Could not update event. {e}")
         return jsonify({'status': 'error', 'message': 'Could not update event.'}), 500
+
+
+@app.route('/events', methods=['GET'])
+def get_events():
+    """
+    Endpoint to retrieve all fire events.
+    """
+    events = Event.query.order_by(Event.id.desc()).all()
+    events_list = [event.to_dict() for event in events]
+    return jsonify(events_list), 200
 
 
 @app.route('/status', methods=['GET'])

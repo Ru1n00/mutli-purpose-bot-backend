@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fire Fighting Bot Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <i class="fas fa-fire-extinguisher"></i>
+                    <h1>Fire Guardian</h1>
+                </div>
+                <div class="status-indicator">
+                    <div class="status-dot" id="systemStatus"></div>
+                    <span id="statusText">System Online</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dashboard Stats -->
+        <section class="dashboard-stats">
+            <div class="stat-card total-events">
+                <div class="stat-icon">
+                    <i class="fas fa-list"></i>
+                </div>
+                <div class="stat-content">
+                    <h3 id="totalEvents">0</h3>
+                    <p>Total Events</p>
+                </div>
+            </div>
+
+            <div class="stat-card active-fires">
+                <div class="stat-icon">
+                    <i class="fas fa-fire"></i>
+                </div>
+                <div class="stat-content">
+                    <h3 id="activeEvents">0</h3>
+                    <p>Active Fires</p>
+                </div>
+            </div>
+
+            <div class="stat-card extinguished">
+                <div class="stat-icon">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="stat-content">
+                    <h3 id="extinguishedEvents">0</h3>
+                    <p>Extinguished</p>
+                </div>
+            </div>
+
+            <div class="stat-card avg-response">
+                <div class="stat-icon">
+                    <i class="fas fa-clock"></i>
+                </div>
+                <div class="stat-content">
+                    <h3 id="avgResponseTime">--</h3>
+                    <p>Avg Response Time</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Latest Event Alert -->
+        <section class="latest-event" id="latestEventSection">
+            <div class="event-alert" id="eventAlert">
+                <div class="event-icon">
+                    <i class="fas fa-info-circle"></i>
+                </div>
+                <div class="event-content">
+                    <h4>No Recent Events</h4>
+                    <p>System is monitoring for fire alerts</p>
+                </div>
+                <div class="event-time" id="latestEventTime">--</div>
+            </div>
+        </section>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Controls -->
+            <section class="controls">
+                <h2><i class="fas fa-cogs"></i> System Controls</h2>
+                <div class="control-buttons">
+                    <button class="btn btn-danger" onclick="simulateFireAlert()">
+                        <i class="fas fa-fire"></i> Simulate Fire Alert
+                    </button>
+                    <button class="btn btn-success" onclick="simulateExtinguish()">
+                        <i class="fas fa-fire-extinguisher"></i> Simulate Extinguish
+                    </button>
+                    <button class="btn btn-primary" onclick="refreshData()">
+                        <i class="fas fa-sync"></i> Refresh Data
+                    </button>
+                </div>
+            </section>
+
+            <!-- Events Log -->
+            <section class="events-log">
+                <div class="section-header">
+                    <h2><i class="fas fa-history"></i> Recent Events</h2>
+                    <div class="filter-controls">
+                        <select id="statusFilter" onchange="filterEvents()">
+                            <option value="all">All Events</option>
+                            <option value="active">Active</option>
+                            <option value="extinguished">Extinguished</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="events-container" id="eventsContainer">
+                    <div class="loading" id="loadingSpinner">
+                        <i class="fas fa-spinner fa-spin"></i>
+                        <p>Loading events...</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>&copy; 2025 Fire Guardian Dashboard. Last updated: <span id="lastUpdated">--</span></p>
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
