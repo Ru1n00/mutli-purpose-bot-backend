@@ -4,6 +4,15 @@ from flask import Flask, jsonify, render_template
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_cors import CORS
+from flask_mail import Mail, Message
+import threading
+
+# Load environment variables from .env file
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    print("python-dotenv not installed. Environment variables will be loaded from system.")
 
 # --- 1. APPLICATION SETUP & CONFIGURATION ---
 
@@ -20,6 +29,15 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL') or \
     'sqlite:///' + os.path.join(basedir, 'fire_log.db')
 
+# Email configuration
+app.config['MAIL_SERVER'] = os.environ.get('MAIL_SERVER') or 'smtp.gmail.com'
+app.config['MAIL_PORT'] = int(os.environ.get('MAIL_PORT') or 587)
+app.config['MAIL_USE_TLS'] = os.environ.get('MAIL_USE_TLS', 'true').lower() in ['true', 'on', '1']
+app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
+app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD')
+app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_DEFAULT_SENDER')
+app.config['NOTIFICATION_EMAIL'] = os.environ.get('NOTIFICATION_EMAIL')
+
 # --- 2. INITIALIZE EXTENSIONS ---
 
 # Initialize the SQLAlchemy database object
@@ -28,6 +46,8 @@ db = SQLAlchemy(app)
 migrate = Migrate(app, db)
 # Initialize CORS for cross-origin requests
 CORS(app)
+# Initialize Flask-Mail for email notifications
+mail = Mail(app)
 
 
 # --- 3. DATABASE MODEL DEFINITION ---
@@ -52,7 +72,171 @@ class Event(db.Model):
         }
 
 
-# --- 4. API ENDPOINTS (ROUTES) ---
+# --- 4. EMAIL NOTIFICATION FUNCTIONS ---
+
+def send_async_email(app, msg):
+    """Send email asynchronously to avoid blocking the main thread."""
+    with app.app_context():
+        try:
+            mail.send(msg)
+        except Exception as e:
+            print(f"Failed to send email: {e}")
+
+def send_fire_alert_email(event):
+    """Send email notification for fire alert."""
+    try:
+        if not app.config.get('NOTIFICATION_EMAIL') or not app.config.get('MAIL_USERNAME'):
+            print("Email configuration not set. Skipping email notification.")
+            return
+        
+        msg = Message(
+            subject='🔥 FIRE ALERT - Immediate Action Required',
+            recipients=[app.config['NOTIFICATION_EMAIL']],
+            sender=app.config['MAIL_DEFAULT_SENDER'] or app.config['MAIL_USERNAME']
+        )
+        
+        msg.html = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; background-color: #f8f9fa; padding: 20px;">
+            <div style="max-width: 600px; margin: 0 auto; background-color: white; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); overflow: hidden;">
+                <div style="background: linear-gradient(45deg, #ff6b6b, #ffa500); color: white; padding: 20px; text-align: center;">
+                    <h1 style="margin: 0; font-size: 24px;">🔥 FIRE ALERT</h1>
+                    <p style="margin: 5px 0 0 0; font-size: 16px;">Fire Fighting Bot System</p>
+                </div>
+                <div style="padding: 30px;">
+                    <div style="background-color: #fff5f5; border-left: 4px solid #ff6b6b; padding: 15px; margin-bottom: 20px;">
+                        <h2 style="color: #c53030; margin: 0 0 10px 0;">Fire Detected!</h2>
+                        <p style="margin: 0; color: #2d3748;">A fire has been detected and logged in the system.</p>
+                    </div>
+                    
+                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Event ID:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #2d3748;">#{event.id}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Alert Time:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #2d3748;">{event.fire_alert_time.strftime('%Y-%m-%d %H:%M:%S UTC')}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Status:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #c53030; font-weight: bold;">ACTIVE</td>
+                        </tr>
+                    </table>
+                    
+                    <div style="background-color: #f7fafc; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+                        <h3 style="margin: 0 0 10px 0; color: #2d3748;">Immediate Actions Required:</h3>
+                        <ul style="margin: 0; padding-left: 20px; color: #4a5568;">
+                            <li>Fire fighting bot has been activated</li>
+                            <li>Verify the fire location immediately</li>
+                            <li>Ensure emergency protocols are followed</li>
+                            <li>Monitor the dashboard for updates</li>
+                        </ul>
+                    </div>
+                    
+                    <div style="text-align: center;">
+                        <p style="margin: 0; color: #718096; font-size: 14px;">This is an automated notification from the Fire Fighting Bot System.</p>
+                    </div>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        
+        # Send email in background thread
+        thread = threading.Thread(target=send_async_email, args=(app, msg))
+        thread.start()
+        print(f"Fire alert email sent for event {event.id}")
+        
+    except Exception as e:
+        print(f"Error sending fire alert email: {e}")
+
+def send_fire_extinguished_email(event):
+    """Send email notification when fire is extinguished."""
+    try:
+        if not app.config.get('NOTIFICATION_EMAIL') or not app.config.get('MAIL_USERNAME'):
+            print("Email configuration not set. Skipping email notification.")
+            return
+        
+        # Calculate response time
+        if event.fire_alert_time and event.extinguish_time:
+            duration = event.extinguish_time - event.fire_alert_time
+            duration_str = str(duration).split('.')[0]  # Remove microseconds
+        else:
+            duration_str = "Unknown"
+        
+        msg = Message(
+            subject='✅ Fire Extinguished - All Clear',
+            recipients=[app.config['NOTIFICATION_EMAIL']],
+            sender=app.config['MAIL_DEFAULT_SENDER'] or app.config['MAIL_USERNAME']
+        )
+        
+        msg.html = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; background-color: #f8f9fa; padding: 20px;">
+            <div style="max-width: 600px; margin: 0 auto; background-color: white; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); overflow: hidden;">
+                <div style="background: linear-gradient(45deg, #48bb78, #38a169); color: white; padding: 20px; text-align: center;">
+                    <h1 style="margin: 0; font-size: 24px;">✅ FIRE EXTINGUISHED</h1>
+                    <p style="margin: 5px 0 0 0; font-size: 16px;">Fire Fighting Bot System</p>
+                </div>
+                <div style="padding: 30px;">
+                    <div style="background-color: #f0fff4; border-left: 4px solid #48bb78; padding: 15px; margin-bottom: 20px;">
+                        <h2 style="color: #2f855a; margin: 0 0 10px 0;">Fire Successfully Extinguished!</h2>
+                        <p style="margin: 0; color: #2d3748;">The fire has been successfully extinguished and the area is now safe.</p>
+                    </div>
+                    
+                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Event ID:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #2d3748;">#{event.id}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Alert Time:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #2d3748;">{event.fire_alert_time.strftime('%Y-%m-%d %H:%M:%S UTC')}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Extinguished Time:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #2d3748;">{event.extinguish_time.strftime('%Y-%m-%d %H:%M:%S UTC')}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Response Time:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #2d3748; font-weight: bold;">{duration_str}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #4a5568;">Status:</td>
+                            <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; color: #2f855a; font-weight: bold;">EXTINGUISHED</td>
+                        </tr>
+                    </table>
+                    
+                    <div style="background-color: #f7fafc; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+                        <h3 style="margin: 0 0 10px 0; color: #2d3748;">Post-Incident Actions:</h3>
+                        <ul style="margin: 0; padding-left: 20px; color: #4a5568;">
+                            <li>Verify the area is completely safe</li>
+                            <li>Check for any remaining hot spots</li>
+                            <li>Document the incident for records</li>
+                            <li>Inspect fire fighting equipment</li>
+                        </ul>
+                    </div>
+                    
+                    <div style="text-align: center;">
+                        <p style="margin: 0; color: #718096; font-size: 14px;">This is an automated notification from the Fire Fighting Bot System.</p>
+                    </div>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        
+        # Send email in background thread
+        thread = threading.Thread(target=send_async_email, args=(app, msg))
+        thread.start()
+        print(f"Fire extinguished email sent for event {event.id}")
+        
+    except Exception as e:
+        print(f"Error sending fire extinguished email: {e}")
+
+
+# --- 5. API ENDPOINTS (ROUTES) ---
 @app.route('/')
 def index():
     """Dashboard home page"""
@@ -76,6 +260,9 @@ def fire_alert():
         db.session.commit()
         
         print(f"SUCCESS: New fire alert logged with ID: {new_event.id} at {new_event.fire_alert_time}")
+        
+        # Send email notification
+        send_fire_alert_email(new_event)
         
         return jsonify({
             'status': 'success',
@@ -112,6 +299,9 @@ def fire_extinguished():
         
         print(f"SUCCESS: Fire event ID {active_event.id} marked as extinguished.")
         
+        # Send email notification
+        send_fire_extinguished_email(active_event)
+        
         return jsonify({
             'status': 'success',
             'message': f'Fire event {active_event.id} marked as extinguished.',
@@ -146,9 +336,13 @@ def get_status():
     return jsonify(latest_event.to_dict()), 200
 
 
-# --- 5. SCRIPT EXECUTION ---
+# --- 6. SCRIPT EXECUTION ---
 
-# This block allows running the app directly using `python single_file_app.py`
+# Create database tables if they don't exist
+with app.app_context():
+    db.create_all()
+
+# This block allows running the app directly using `python app.py`
 # However, using `flask run` is recommended for development.
 if __name__ == '__main__':
     # Makes the server accessible on your local network so the ESP32 can reach it
